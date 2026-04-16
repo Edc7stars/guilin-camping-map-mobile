@@ -1,0 +1,2737 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>桂林市露营地导览地图</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #2C3E50;
+            --accent: #E67E22;
+            --accent-light: #F39C12;
+            --bg-light: #ECF0F1;
+            --bg-white: #FFFFFF;
+            --text-dark: #2C3E50;
+            --text-light: #7F8C8D;
+            --border: #BDC3C7;
+            --shadow: rgba(44, 62, 80, 0.15);
+            --pin-shadow: rgba(230, 126, 34, 0.4);
+            --sidebar-width: 380px;
+            --bottom-sheet-height: 60vh;
+            --safe-area-top: env(safe-area-inset-top, 0px);
+            --safe-area-bottom: env(safe-area-inset-bottom, 0px);
+            --safe-area-left: env(safe-area-inset-left, 0px);
+            --safe-area-right: env(safe-area-inset-right, 0px);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            font-family: 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif;
+            overflow: hidden;
+            background: var(--bg-light);
+            color: var(--text-dark);
+            height: 100vh;
+            height: 100dvh;
+            height: 100svh;
+            min-height: -webkit-fill-available;
+        }
+
+        .app-container {
+            display: flex;
+            height: 100vh;
+            height: 100dvh;
+            height: 100svh;
+            min-height: -webkit-fill-available;
+            width: 100vw;
+            overflow: hidden;
+        }
+
+        .map-section {
+            flex: 1;
+            position: relative;
+            overflow: hidden;
+            background: #F5F0E6;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .map-viewport {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            touch-action: none;
+            position: relative;
+            cursor: grab;
+        }
+
+        .map-viewport:active {
+            cursor: grabbing;
+        }
+
+        .map-transform {
+            position: absolute;
+            transform-origin: 0 0;
+            transform: translate3d(0, 0, 0) scale(1);
+            will-change: transform;
+            backface-visibility: hidden;
+            perspective: 1000px;
+        }
+
+        .map-transform.animating {
+            transition: none;
+        }
+
+        #markersLayer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 100;
+        }
+
+        #markersLayer .pin-marker {
+            position: absolute;
+            cursor: pointer;
+            pointer-events: auto;
+            z-index: 100;
+        }
+
+        #markersLayer .pin-marker.active {
+            z-index: 300;
+        }
+
+        .pin-marker:active {
+            transform: translate(-50%, -100%) scale(0.95);
+        }
+
+        .cluster-marker:active {
+            transform: translate(-50%, -50%) scale(0.95);
+        }
+
+        .map-image {
+            display: block;
+            user-select: none;
+            -webkit-user-drag: none;
+            pointer-events: none;
+        }
+
+        .pin-number {
+            width: 24px;
+            height: 24px;
+            background: linear-gradient(135deg, var(--accent) 0%, var(--accent-light) 100%);
+            border-radius: 50% 50% 50% 0;
+            transform: rotate(-45deg);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 2px 8px var(--pin-shadow);
+            border: 2px solid var(--bg-white);
+            transition: all 0.2s ease;
+        }
+
+        .pin-marker.active .pin-number {
+            transform: rotate(-45deg) scale(1.2);
+            box-shadow: 0 4px 12px var(--pin-shadow);
+        }
+
+        .pin-number span {
+            transform: rotate(45deg);
+            color: white;
+            font-size: 10px;
+            font-weight: 700;
+        }
+
+        .region-marker {
+            position: absolute;
+            cursor: pointer;
+            pointer-events: auto;
+            z-index: 90;
+            white-space: nowrap;
+            transition: transform 0.2s ease, opacity 0.2s ease;
+        }
+
+        .region-marker .marker-dot {
+            width: 10px;
+            height: 10px;
+            background: #E74C3C;
+            border: 2px solid white;
+            border-radius: 50%;
+            margin: 0 auto 3px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+            transition: all 0.2s ease;
+        }
+
+        .region-marker .marker-label {
+            font-size: 11px;
+            font-weight: 600;
+            color: #2C3E50;
+            text-shadow: 0 1px 3px rgba(255,255,255,0.8);
+            text-align: center;
+            transition: all 0.2s ease;
+        }
+
+        .region-marker:hover .marker-dot {
+            transform: scale(1.2);
+        }
+
+        .region-marker.active {
+            z-index: 95;
+        }
+
+        .region-marker.active .marker-dot {
+            width: 14px;
+            height: 14px;
+            background: #E67E22;
+            box-shadow: 0 3px 8px rgba(230, 126, 34, 0.5);
+        }
+
+        .region-marker.active .marker-label {
+            font-size: 12px;
+            font-weight: 700;
+            color: #E67E22;
+        }
+
+        .cluster-marker {
+            position: absolute;
+            transform: translate(-50%, -50%);
+            cursor: pointer;
+            pointer-events: auto;
+            z-index: 150;
+            transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        .cluster-marker:hover {
+            transform: translate(-50%, -50%) scale(1.1);
+            z-index: 250;
+        }
+
+        .cluster-circle {
+            background: linear-gradient(135deg, #3498DB 0%, #2980B9 100%);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 16px rgba(52, 152, 219, 0.4);
+            border: 3px solid white;
+        }
+
+        .cluster-circle span {
+            color: white;
+            font-weight: 700;
+            font-size: 14px;
+        }
+
+        .map-search-bar {
+            position: absolute;
+            top: var(--safe-area-top);
+            left: 12px;
+            right: 12px;
+            z-index: 600;
+            padding: 8px 0;
+        }
+
+        .map-search-container {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: white;
+            border-radius: 24px;
+            box-shadow: 0 2px 12px rgba(0, 0, 0, 0.15);
+            overflow: visible;
+            position: relative;
+        }
+
+        .search-input-wrapper {
+            flex: 1;
+            position: relative;
+        }
+
+        .map-search-container input {
+            width: 100%;
+            padding: 12px 16px;
+            border: none;
+            outline: none;
+            font-size: 15px;
+            font-family: inherit;
+            background: transparent;
+            border-radius: 24px 0 0 24px;
+        }
+
+        .map-search-container input::placeholder {
+            color: #999;
+        }
+
+        .search-btn {
+            width: 44px;
+            height: 44px;
+            border: none;
+            background: var(--accent);
+            color: white;
+            font-size: 18px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 0 24px 24px 0;
+            transition: background 0.3s ease;
+        }
+
+        .search-btn:active {
+            background: var(--accent-light);
+        }
+
+        .filter-btn {
+            width: 44px;
+            height: 44px;
+            border: none;
+            background: white;
+            border-radius: 22px;
+            box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            position: relative;
+            flex-shrink: 0;
+        }
+
+        .filter-btn svg {
+            width: 18px;
+            height: 18px;
+            fill: var(--primary);
+            transition: fill 0.3s ease;
+        }
+
+        .filter-btn:active {
+            transform: scale(0.95);
+            background: var(--accent);
+        }
+
+        .filter-btn:active svg {
+            fill: white;
+        }
+
+        .filter-btn .badge {
+            position: absolute;
+            top: -4px;
+            right: -4px;
+            width: 16px;
+            height: 16px;
+            background: #E74C3C;
+            color: white;
+            font-size: 10px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+        }
+
+        .search-dropdown {
+            position: absolute;
+            top: 100%;
+            left: 0;
+            right: 52px;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+            margin-top: 8px;
+            max-height: 300px;
+            overflow-y: auto;
+            z-index: 1000;
+            display: none;
+        }
+
+        .search-dropdown.show {
+            display: block;
+            animation: slideDown 0.2s ease;
+        }
+
+        @keyframes slideDown {
+            from {
+                opacity: 0;
+                transform: translateY(-10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .suggestion-item {
+            display: flex;
+            align-items: center;
+            padding: 12px;
+            border-bottom: 1px solid #f0f0f0;
+            cursor: pointer;
+            transition: background 0.2s ease;
+        }
+
+        .suggestion-item:last-child {
+            border-bottom: none;
+        }
+
+        .suggestion-item:hover {
+            background: #f8f8f8;
+        }
+
+        .suggestion-icon {
+            width: 36px;
+            height: 36px;
+            background: linear-gradient(135deg, var(--accent) 0%, var(--accent-light) 100%);
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-right: 10px;
+            font-size: 16px;
+        }
+
+        .suggestion-content {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .suggestion-name {
+            font-size: 14px;
+            font-weight: 500;
+            color: #333;
+            margin-bottom: 2px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .suggestion-address {
+            font-size: 12px;
+            color: #999;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .suggestion-name mark,
+        .suggestion-address mark {
+            background: #FFF3E0;
+            color: var(--accent);
+            padding: 0 2px;
+            border-radius: 2px;
+        }
+
+        .suggestion-type {
+            font-size: 11px;
+            color: var(--accent);
+            background: rgba(230, 126, 34, 0.1);
+            padding: 4px 8px;
+            border-radius: 10px;
+            white-space: nowrap;
+            margin-left: 8px;
+        }
+
+        .zoom-controls {
+            position: absolute;
+            right: 16px;
+            bottom: 280px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            z-index: 300;
+        }
+
+        .zoom-btn {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: white;
+            border: none;
+            box-shadow: 0 2px 12px var(--shadow);
+            font-size: 18px;
+            font-weight: 600;
+            color: var(--primary);
+            cursor: pointer;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .zoom-btn:hover {
+            background: var(--primary);
+            color: white;
+        }
+
+        .zoom-level {
+            display: none;
+            font-weight: 500;
+            z-index: 300;
+        }
+
+        .location-btn {
+            position: absolute;
+            left: 16px;
+            bottom: 280px;
+            width: 48px;
+            height: 48px;
+            background: white;
+            border: none;
+            border-radius: 50%;
+            box-shadow: 0 2px 12px var(--shadow);
+            z-index: 300;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            transition: all 0.3s;
+        }
+
+        .location-btn:hover {
+            background: var(--primary);
+            color: white;
+        }
+
+        .camps-carousel {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            z-index: 500;
+            padding: 0 16px 16px;
+            background: linear-gradient(transparent, rgba(0,0,0,0.3));
+        }
+
+        .carousel-track {
+            display: flex;
+            gap: 12px;
+            overflow-x: auto;
+            scroll-snap-type: x mandatory;
+            -webkit-overflow-scrolling: touch;
+            scrollbar-width: none;
+            padding: 8px 4px;
+            overscroll-behavior-x: contain;
+            scroll-behavior: auto;
+        }
+
+        .carousel-track::-webkit-scrollbar {
+            display: none;
+        }
+
+        .camp-card {
+            flex-shrink: 0;
+            width: 85%;
+            min-width: 280px;
+            max-width: 340px;
+            height: 120px;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.15);
+            display: flex;
+            overflow: hidden;
+            scroll-snap-align: center;
+            scroll-snap-stop: always;
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+            cursor: pointer;
+        }
+
+        .camp-card.active {
+            transform: scale(1.02);
+            box-shadow: 0 6px 24px rgba(230, 126, 34, 0.3);
+            border: 2px solid var(--accent);
+        }
+
+        .camp-card:active {
+            transform: scale(0.98);
+        }
+
+        .camp-card-image {
+            width: 40%;
+            min-width: 100px;
+            background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .camp-card-image::before {
+            content: '🏕️';
+            font-size: 32px;
+        }
+
+        .camp-card-image .card-number {
+            position: absolute;
+            top: 8px;
+            left: 8px;
+            width: 24px;
+            height: 24px;
+            background: var(--accent);
+            color: white;
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .camp-card-content {
+            flex: 1;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            min-width: 0;
+        }
+
+        .camp-card-header {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .camp-card-name {
+            font-size: 14px;
+            font-weight: 600;
+            color: #333;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            line-height: 1.3;
+        }
+
+        .camp-card-type {
+            font-size: 11px;
+            color: var(--accent);
+            background: rgba(230, 126, 34, 0.1);
+            padding: 2px 8px;
+            border-radius: 10px;
+            align-self: flex-start;
+        }
+
+        .camp-card-footer {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+        }
+
+        .camp-card-address {
+            font-size: 11px;
+            color: #999;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 70%;
+        }
+
+        .camp-card-price {
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--accent);
+        }
+
+        .carousel-indicators {
+            display: flex;
+            justify-content: center;
+            gap: 6px;
+            padding: 8px 0;
+        }
+
+        .indicator {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: rgba(255,255,255,0.4);
+            transition: all 0.3s ease;
+        }
+
+        .indicator.active {
+            width: 20px;
+            border-radius: 3px;
+            background: white;
+        }
+
+        .filter-panel-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.5);
+            z-index: 1500;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.3s ease, visibility 0.3s ease;
+        }
+
+        .filter-panel-overlay.active {
+            opacity: 1;
+            visibility: visible;
+        }
+
+        .filter-panel {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: white;
+            border-radius: 20px 20px 0 0;
+            padding: 20px;
+            padding-bottom: calc(20px + var(--safe-area-bottom));
+            transform: translateY(100%);
+            transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+            z-index: 1501;
+            max-height: 70vh;
+            overflow-y: auto;
+        }
+
+        .filter-panel-overlay.active .filter-panel {
+            transform: translateY(0);
+        }
+
+        .filter-panel-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .filter-panel-title {
+            font-size: 18px;
+            font-weight: 600;
+            color: #333;
+        }
+
+        .filter-panel-close {
+            width: 32px;
+            height: 32px;
+            border: none;
+            background: #f5f5f5;
+            border-radius: 50%;
+            font-size: 18px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #666;
+        }
+
+        .filter-section {
+            margin-bottom: 24px;
+        }
+
+        .filter-section-title {
+            font-size: 14px;
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 12px;
+        }
+
+        .filter-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .filter-chip {
+            padding: 8px 16px;
+            border: 2px solid #e0e0e0;
+            border-radius: 20px;
+            background: white;
+            font-size: 13px;
+            color: #666;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .filter-chip:active {
+            transform: scale(0.95);
+        }
+
+        .filter-chip.active {
+            border-color: var(--accent);
+            background: rgba(230, 126, 34, 0.1);
+            color: var(--accent);
+        }
+
+        .filter-apply-btn {
+            width: 100%;
+            padding: 14px;
+            border: none;
+            border-radius: 12px;
+            background: linear-gradient(135deg, var(--accent) 0%, var(--accent-light) 100%);
+            color: white;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            margin-top: 16px;
+        }
+
+        .filter-apply-btn:active {
+            transform: scale(0.98);
+            opacity: 0.9;
+        }
+
+        .filter-reset-btn {
+            padding: 8px 16px;
+            border: none;
+            background: transparent;
+            color: var(--text-light);
+            font-size: 14px;
+            cursor: pointer;
+        }
+
+        .detail-panel {
+            position: absolute;
+            left: 0;
+            top: 0;
+            right: 0;
+            bottom: 0;
+            z-index: 700;
+            display: none;
+            pointer-events: none;
+        }
+
+        .detail-panel.active {
+            display: block;
+            pointer-events: auto;
+        }
+
+        .detail-card {
+            position: absolute;
+            width: 340px;
+            max-height: none;
+            background: var(--bg-white);
+            border-radius: 12px;
+            box-shadow: 0 16px 48px rgba(0,0,0,0.25);
+            overflow: hidden;
+            opacity: 0;
+            transform: translateX(20px);
+            transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+            pointer-events: auto;
+        }
+
+        .detail-panel.active .detail-card {
+            opacity: 1;
+        }
+
+        .detail-card.position-left {
+            transform: translateX(-20px);
+        }
+
+        .detail-header {
+            padding: 16px 20px;
+            background: linear-gradient(135deg, var(--primary) 0%, #34495E 100%);
+            color: white;
+            position: relative;
+        }
+
+        .detail-header-top {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 8px;
+        }
+
+        .detail-close {
+            position: absolute;
+            right: 12px;
+            top: 12px;
+            width: 28px;
+            height: 28px;
+            border: none;
+            background: rgba(255,255,255,0.2);
+            border-radius: 50%;
+            color: white;
+            font-size: 18px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.3s ease;
+        }
+
+        .detail-close:hover {
+            background: rgba(255,255,255,0.3);
+            transform: rotate(90deg);
+        }
+
+        .detail-id {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 28px;
+            height: 28px;
+            background: var(--accent);
+            border-radius: 6px;
+            font-weight: 700;
+            font-size: 14px;
+            flex-shrink: 0;
+        }
+
+        .detail-title {
+            font-size: 16px;
+            font-weight: 700;
+            line-height: 1.4;
+            flex: 1;
+        }
+
+        .detail-type {
+            font-size: 12px;
+            opacity: 0.9;
+            margin-bottom: 12px;
+        }
+
+        .detail-body {
+            padding: 16px;
+        }
+
+        .detail-row {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            margin-bottom: 12px;
+        }
+
+        .detail-icon {
+            width: 32px;
+            height: 32px;
+            border-radius: 8px;
+            background: var(--bg-light);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 14px;
+            flex-shrink: 0;
+        }
+
+        .detail-info {
+            flex: 1;
+        }
+
+        .detail-label {
+            font-size: 11px;
+            color: var(--text-light);
+            margin-bottom: 2px;
+        }
+
+        .detail-value {
+            font-size: 13px;
+            color: var(--text-dark);
+            font-weight: 500;
+        }
+
+        .detail-tags-section {
+            margin-top: 12px;
+        }
+
+        .detail-tags-section-title {
+            font-size: 11px;
+            color: var(--text-light);
+            margin-bottom: 8px;
+        }
+
+        .detail-tags {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        .detail-tag {
+            background: linear-gradient(135deg, var(--accent) 0%, var(--accent-light) 100%);
+            color: white;
+            padding: 4px 10px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-weight: 500;
+        }
+
+        .detail-desc-section {
+            margin-top: 12px;
+            padding: 12px;
+            background: var(--bg-light);
+            border-radius: 8px;
+        }
+
+        .detail-desc-title {
+            font-size: 11px;
+            color: var(--text-light);
+            margin-bottom: 6px;
+        }
+
+        .detail-desc-text {
+            font-size: 12px;
+            color: var(--text-dark);
+            line-height: 1.6;
+        }
+
+        .detail-actions {
+            padding: 12px 16px;
+            background: var(--bg-light);
+            display: flex;
+            gap: 8px;
+        }
+
+        .detail-btn {
+            flex: 1;
+            padding: 10px 16px;
+            border: none;
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-family: inherit;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+        }
+
+        .detail-btn-primary {
+            background: linear-gradient(135deg, var(--accent) 0%, var(--accent-light) 100%);
+            color: white;
+        }
+
+        .detail-btn-primary:hover {
+            box-shadow: 0 4px 12px var(--pin-shadow);
+            transform: translateY(-1px);
+        }
+
+        .detail-btn-secondary {
+            background: var(--bg-white);
+            color: var(--text-dark);
+            border: 2px solid var(--border);
+        }
+
+        .detail-btn-secondary:hover {
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+
+        .loading {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            height: 100dvh;
+            font-size: 16px;
+            color: var(--text-light);
+        }
+
+        .error {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            height: 100dvh;
+            font-size: 14px;
+            color: #E74C3C;
+            padding: 20px;
+            text-align: center;
+        }
+
+        .map-selector-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.5);
+            z-index: 2000;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .map-selector-overlay.active {
+            display: block;
+            opacity: 1;
+        }
+
+        .map-selector {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: var(--bg-white);
+            border-radius: 20px 20px 0 0;
+            padding: 20px;
+            transform: translateY(100%);
+            transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+            z-index: 2001;
+            max-height: 70vh;
+            overflow-y: auto;
+        }
+
+        .map-selector-overlay.active .map-selector {
+            transform: translateY(0);
+        }
+
+        .map-selector-header {
+            text-align: center;
+            margin-bottom: 20px;
+            position: relative;
+        }
+
+        .map-selector-header h3 {
+            font-size: 16px;
+            font-weight: 600;
+            color: var(--text-dark);
+        }
+
+        .map-selector-close {
+            position: absolute;
+            right: 0;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 32px;
+            height: 32px;
+            border: none;
+            background: var(--bg-light);
+            border-radius: 50%;
+            font-size: 18px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--text-light);
+            transition: all 0.3s;
+        }
+
+        .map-selector-close:hover {
+            background: var(--border);
+            color: var(--text-dark);
+        }
+
+        .map-selector-title {
+            font-size: 13px;
+            color: var(--text-light);
+            margin-top: 6px;
+        }
+
+        .map-list {
+            display: grid;
+            gap: 12px;
+        }
+
+        .map-item {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            padding: 16px;
+            background: var(--bg-light);
+            border-radius: 12px;
+            cursor: pointer;
+            transition: all 0.3s;
+            border: 2px solid transparent;
+        }
+
+        .map-item:hover {
+            background: var(--bg-white);
+            border-color: var(--accent);
+            transform: translateX(4px);
+        }
+
+        .map-item.recommended {
+            border-color: var(--accent);
+            background: linear-gradient(135deg, rgba(230, 126, 34, 0.05) 0%, rgba(243, 156, 18, 0.05) 100%);
+        }
+
+        .map-icon {
+            width: 48px;
+            height: 48px;
+            background: var(--bg-white);
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            box-shadow: 0 2px 8px var(--shadow);
+            flex-shrink: 0;
+        }
+
+        .map-info {
+            flex: 1;
+        }
+
+        .map-name {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text-dark);
+            margin-bottom: 4px;
+        }
+
+        .map-desc {
+            font-size: 12px;
+            color: var(--text-light);
+        }
+
+        .map-badge {
+            background: linear-gradient(135deg, var(--accent) 0%, var(--accent-light) 100%);
+            color: white;
+            padding: 4px 10px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-weight: 600;
+        }
+
+        .map-arrow {
+            font-size: 18px;
+            color: var(--border);
+            transition: all 0.3s;
+        }
+
+        .map-item:hover .map-arrow {
+            color: var(--accent);
+            transform: translateX(4px);
+        }
+
+        .empty-carousel {
+            text-align: center;
+            padding: 30px;
+            color: var(--text-light);
+        }
+
+        .empty-carousel .icon {
+            font-size: 36px;
+            margin-bottom: 8px;
+        }
+
+        .fab-container {
+            position: absolute;
+            right: 16px;
+            bottom: 320px;
+            display: none;
+            flex-direction: column;
+            gap: 12px;
+            z-index: 400;
+        }
+
+        .fab-btn {
+            width: 56px;
+            height: 56px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, var(--accent) 0%, var(--accent-light) 100%);
+            border: none;
+            color: white;
+            font-size: 24px;
+            cursor: pointer;
+            box-shadow: 0 4px 16px var(--pin-shadow);
+            transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .fab-btn:hover {
+            transform: scale(1.1);
+            box-shadow: 0 6px 20px var(--pin-shadow);
+        }
+
+        .fab-btn:active {
+            transform: scale(0.95);
+        }
+
+        @media (max-width: 768px) {
+            .zoom-controls {
+                right: 12px;
+                bottom: 200px;
+            }
+
+            .zoom-level {
+                display: none;
+            }
+
+            .location-btn {
+                left: 12px;
+                bottom: 200px;
+            }
+
+            .fab-container {
+                right: 12px;
+                bottom: 240px;
+            }
+
+            .camps-carousel {
+                padding: 0 12px 12px;
+            }
+
+            .camp-card {
+                width: 88%;
+                min-width: 260px;
+                height: 110px;
+            }
+
+            .camp-card-image {
+                width: 35%;
+                min-width: 80px;
+            }
+
+            .camp-card-image::before {
+                font-size: 28px;
+            }
+
+            .camp-card-content {
+                padding: 10px;
+            }
+
+            .camp-card-name {
+                font-size: 13px;
+            }
+
+            .detail-panel {
+                position: fixed;
+                top: auto;
+                bottom: 0;
+                left: 0;
+                right: 0;
+                height: 55vh;
+                border-radius: 16px 16px 0 0;
+                background: var(--bg-white);
+                transform: translateY(100%);
+                transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+                z-index: 1200;
+            }
+
+            .detail-panel.active {
+                transform: translateY(0);
+            }
+
+            .detail-card {
+                position: relative;
+                width: 100%;
+                height: 100%;
+                border-radius: 0;
+                box-shadow: none;
+                display: flex;
+                flex-direction: column;
+                transform: none;
+                opacity: 1;
+            }
+
+            .detail-header {
+                padding: 8px 12px 6px;
+            }
+
+            .detail-header-top {
+                gap: 6px;
+                margin-bottom: 2px;
+            }
+
+            .detail-close {
+                width: 24px;
+                height: 24px;
+                font-size: 16px;
+                right: 8px;
+                top: 8px;
+            }
+
+            .detail-id {
+                width: 20px;
+                height: 20px;
+                font-size: 11px;
+                border-radius: 4px;
+            }
+
+            .detail-title {
+                font-size: 13px;
+                font-weight: 600;
+            }
+
+            .detail-type {
+                font-size: 11px;
+                margin-bottom: 0;
+            }
+
+            .detail-body {
+                flex: 1;
+                overflow-y: auto;
+                padding: 12px 16px;
+            }
+
+            .detail-row {
+                margin-bottom: 10px;
+            }
+
+            .detail-icon {
+                width: 32px;
+                height: 32px;
+                font-size: 14px;
+            }
+
+            .detail-label {
+                font-size: 11px;
+            }
+
+            .detail-value {
+                font-size: 13px;
+            }
+
+            .detail-actions {
+                padding: 10px 16px;
+                padding-bottom: calc(10px + var(--safe-area-bottom));
+                flex-wrap: wrap;
+                gap: 8px;
+            }
+
+            .detail-btn {
+                padding: 10px 16px;
+                font-size: 13px;
+                min-height: 40px;
+                flex: 1;
+            }
+
+            .search-dropdown {
+                right: 52px;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .camp-card {
+                width: 90%;
+                min-width: 240px;
+                height: 100px;
+            }
+
+            .camp-card-image {
+                width: 30%;
+                min-width: 70px;
+            }
+
+            .camp-card-content {
+                padding: 8px;
+            }
+
+            .camp-card-name {
+                font-size: 12px;
+            }
+
+            .camp-card-address {
+                font-size: 10px;
+            }
+
+            .camp-card-price {
+                font-size: 11px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <div class="loading">正在加载地图数据...</div>
+    </div>
+
+    <script>
+        let CAMPING_DATA = [];
+        let REGION_CONFIG = {};
+        let currentSite = null;
+        let currentRegion = null;
+        let filteredData = [];
+        let selectedRegions = [];
+        let selectedTypes = [];
+        let searchTerm = '';
+        let currentCarouselIndex = 0;
+
+        let scale = 1;
+        let minScale = 0.1;
+        let maxScale = 4;
+        let panX = 0;
+        let panY = 0;
+
+        let isDragging = false;
+        let startX, startY;
+        let lastX, lastY;
+        let lastTime;
+        let velocityX = 0;
+        let velocityY = 0;
+
+        let isAnimating = false;
+        let rafId = null;
+        let mapWidth = 1696;
+        let mapHeight = 2528;
+
+        let isMobile = window.innerWidth <= 768;
+
+        let lastClickTime = 0;
+        let lastClickX = 0;
+        let lastClickY = 0;
+        const DOUBLE_CLICK_THRESHOLD = 300;
+        const DOUBLE_CLICK_DISTANCE = 10;
+
+        async function loadData() {
+            try {
+                const [campsRes, regionsRes] = await Promise.all([
+                    fetch('data/camps.json'),
+                    fetch('data/regions.json')
+                ]);
+
+                if (!campsRes.ok || !regionsRes.ok) {
+                    throw new Error('数据加载失败');
+                }
+
+                const campsData = await campsRes.json();
+                const regionsData = await regionsRes.json();
+
+                CAMPING_DATA = campsData.camps;
+                REGION_CONFIG = regionsData.regions;
+                filteredData = [...CAMPING_DATA];
+
+                renderApp();
+            } catch (error) {
+                document.getElementById('app').innerHTML = `
+                    <div class="error">
+                        <div>
+                            <p>❌ 数据加载失败</p>
+                            <p style="margin-top: 8px; font-size: 12px;">${error.message}</p>
+                        </div>
+                    </div>
+                `;
+            }
+        }
+
+        function getAllRegions() {
+            const regions = new Set();
+            CAMPING_DATA.forEach(site => {
+                if (site.folder) {
+                    const region = site.folder.replace('桂林市/', '');
+                    regions.add(region);
+                }
+            });
+            return Array.from(regions).sort();
+        }
+
+        function getAllTypes() {
+            const types = new Set();
+            CAMPING_DATA.forEach(site => {
+                if (site.type) {
+                    types.add(site.type);
+                }
+            });
+            return Array.from(types).sort();
+        }
+
+        function renderApp() {
+            const regions = getAllRegions();
+            const types = getAllTypes();
+
+            document.getElementById('app').innerHTML = `
+                <div class="app-container">
+                    <div class="map-section">
+                        <div class="map-search-bar" id="mapSearchBar">
+                            <div class="map-search-container">
+                                <div class="search-input-wrapper">
+                                    <input type="text" 
+                                           id="mobileSearchInput" 
+                                           placeholder="搜索营地名称、地址..." 
+                                           value="${searchTerm}" 
+                                           autocomplete="off"
+                                           oninput="handleSearchInput(this.value)"
+                                           onfocus="handleSearchFocus()">
+                                    <div class="search-dropdown" id="searchDropdown"></div>
+                                </div>
+                                <button class="search-btn" onclick="handleSearchSubmit()">🔍</button>
+                                <button class="filter-btn" id="filterBtn" onclick="toggleFilterPanel()">
+                                    <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                                        <path d="M10 18h4v-2h-4v2zM3 6v2h18V6H3zm3 7h12v-2H6v2z"/>
+                                    </svg>
+                                    <span class="badge" id="filterBadge" style="display: none;">0</span>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="map-viewport" id="mapViewport">
+                            <div class="map-transform" id="mapTransform">
+                                <img src="assets/images/map-main.png" alt="地图" class="map-image" id="mapImage">
+                            </div>
+                            <div id="markersLayer"></div>
+                        </div>
+                        <button class="location-btn" onclick="getCurrentLocation()">📍</button>
+                        <div class="zoom-controls">
+                            <button class="zoom-btn" onclick="handleZoomIn()">+</button>
+                            <button class="zoom-btn" onclick="handleZoomOut()">−</button>
+                            <button class="zoom-btn" onclick="handleResetView()" style="font-size: 11px;">重置</button>
+                        </div>
+                        <div class="zoom-level" id="zoomLevel">缩放: 100%</div>
+
+                        <div class="camps-carousel" id="campsCarousel">
+                            <div class="carousel-track" id="carouselTrack"></div>
+                            <div class="carousel-indicators" id="carouselIndicators"></div>
+                        </div>
+
+                        <div class="fab-container" id="fabContainer">
+                            <button class="fab-btn" onclick="scrollToCurrentCamp()" title="定位当前营地">
+                                🎯
+                            </button>
+                        </div>
+
+                        <div class="detail-panel" id="detailPanel">
+                            <div class="detail-card">
+                                <div class="detail-header">
+                                    <button class="detail-close" onclick="closeDetail()">×</button>
+                                    <div class="detail-header-top">
+                                        <span class="detail-id" id="detailId"></span>
+                                        <span class="detail-title" id="detailTitle"></span>
+                                    </div>
+                                    <div class="detail-type" id="detailType"></div>
+                                </div>
+                                <div class="detail-body">
+                                    <div class="detail-row" id="detailAddressRow">
+                                        <div class="detail-icon">📍</div>
+                                        <div class="detail-info">
+                                            <div class="detail-label">地址</div>
+                                            <div class="detail-value" id="detailAddress"></div>
+                                        </div>
+                                    </div>
+                                    <div class="detail-row" id="detailPriceRow">
+                                        <div class="detail-icon">💰</div>
+                                        <div class="detail-info">
+                                            <div class="detail-label">价格</div>
+                                            <div class="detail-value" id="detailPrice"></div>
+                                        </div>
+                                    </div>
+                                    <div class="detail-tags-section" id="detailTagsSection">
+                                        <div class="detail-tags-section-title">活动</div>
+                                        <div class="detail-tags" id="detailTags"></div>
+                                    </div>
+                                    <div class="detail-desc-section" id="detailDescSection">
+                                        <div class="detail-desc-title">提示</div>
+                                        <div class="detail-desc-text" id="detailDesc"></div>
+                                    </div>
+                                    <div class="detail-actions">
+                                        <button class="detail-btn detail-btn-primary" onclick="openMapSelector()">
+                                            🗺️ 导航到这里
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="map-selector-overlay" id="mapSelectorOverlay" onclick="closeMapSelector(event)">
+                            <div class="map-selector" onclick="event.stopPropagation()">
+                                <div class="map-selector-header">
+                                    <h3>选择导航地图</h3>
+                                    <button class="map-selector-close" onclick="closeMapSelector()">×</button>
+                                    <div class="map-selector-title" id="mapSelectorTitle">选择要使用的导航应用</div>
+                                </div>
+                                <div class="map-list" id="mapList"></div>
+                            </div>
+                        </div>
+
+                        <div class="filter-panel-overlay" id="filterOverlay" onclick="closeFilterPanel(event)">
+                            <div class="filter-panel" onclick="event.stopPropagation()">
+                                <div class="filter-panel-header">
+                                    <span class="filter-panel-title">筛选</span>
+                                    <button class="filter-reset-btn" onclick="resetFilters()">重置</button>
+                                    <button class="filter-panel-close" onclick="closeFilterPanel()">×</button>
+                                </div>
+                                <div class="filter-section">
+                                    <div class="filter-section-title">行政区</div>
+                                    <div class="filter-chips" id="regionChips">
+                                        ${regions.map(r => `
+                                            <button class="filter-chip ${selectedRegions.includes(r) ? 'active' : ''}" 
+                                                    onclick="toggleRegionFilter('${r}')">${r}</button>
+                                        `).join('')}
+                                    </div>
+                                </div>
+                                <div class="filter-section">
+                                    <div class="filter-section-title">营地类型</div>
+                                    <div class="filter-chips" id="typeChips">
+                                        ${types.map(t => `
+                                            <button class="filter-chip ${selectedTypes.includes(t) ? 'active' : ''}" 
+                                                    onclick="toggleTypeFilter('${t}')">${t}</button>
+                                        `).join('')}
+                                    </div>
+                                </div>
+                                <button class="filter-apply-btn" onclick="applyFiltersAndClose()">应用筛选</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            initMap();
+            setupEventListeners();
+            renderCarousel(filteredData);
+            renderMarkers(filteredData);
+        }
+
+        function initMap() {
+            const mapImage = document.getElementById('mapImage');
+            const viewport = document.getElementById('mapViewport');
+
+            mapImage.onload = () => {
+                mapWidth = mapImage.naturalWidth;
+                mapHeight = mapImage.naturalHeight;
+                fitToView();
+                renderMarkers(filteredData);
+            };
+
+            if (mapImage.complete) {
+                mapWidth = mapImage.naturalWidth;
+                mapHeight = mapImage.naturalHeight;
+                fitToView();
+                renderMarkers(filteredData);
+            }
+
+            viewport.addEventListener('wheel', handleWheel, { passive: false });
+            viewport.addEventListener('mousedown', handleMouseDown);
+            viewport.addEventListener('touchstart', handleTouchStart, { passive: false });
+            document.addEventListener('mousemove', handleMouseMove);
+            document.addEventListener('mouseup', handleMouseUp);
+            document.addEventListener('touchmove', handleTouchMove, { passive: false });
+            document.addEventListener('touchend', handleTouchEnd);
+        }
+
+        function fitToView() {
+            const viewport = document.getElementById('mapViewport');
+            const rect = viewport.getBoundingClientRect();
+            scale = Math.min(rect.width / mapWidth, rect.height / mapHeight) * 0.95;
+            panX = (rect.width - mapWidth * scale) / 2;
+            panY = (rect.height - mapHeight * scale) / 2;
+            updateTransform();
+        }
+
+        let wheelRafId = null;
+
+        function handleWheel(e) {
+            e.preventDefault();
+            
+            if (wheelRafId) return;
+            
+            wheelRafId = requestAnimationFrame(() => {
+                const viewport = document.getElementById('mapViewport');
+                const rect = viewport.getBoundingClientRect();
+                const mouseX = e.clientX - rect.left;
+                const mouseY = e.clientY - rect.top;
+
+                const zoomFactor = e.deltaY > 0 ? 0.85 : 1.15;
+                const newScale = Math.min(maxScale, Math.max(minScale, scale * zoomFactor));
+
+                if (newScale !== scale) {
+                    const oldScale = scale;
+                    scale = newScale;
+                    panX = mouseX - (mouseX - panX) * (scale / oldScale);
+                    panY = mouseY - (mouseY - panY) * (scale / oldScale);
+                    updateTransform();
+                    updateZoomLevel();
+                }
+                
+                wheelRafId = null;
+            });
+        }
+
+        function handleMouseDown(e) {
+            if (e.target.closest('.pin-marker') || e.target.closest('.cluster-marker') || 
+                e.target.closest('.detail-card') || e.target.closest('.camps-carousel') ||
+                e.target.closest('.filter-panel') || e.target.closest('.search-dropdown')) return;
+            
+            const currentTime = Date.now();
+            const dx = e.clientX - lastClickX;
+            const dy = e.clientY - lastClickY;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+            
+            if (currentTime - lastClickTime < DOUBLE_CLICK_THRESHOLD && distance < DOUBLE_CLICK_DISTANCE) {
+                const viewport = document.getElementById('mapViewport');
+                const rect = viewport.getBoundingClientRect();
+                const clickX = e.clientX - rect.left;
+                const clickY = e.clientY - rect.top;
+                
+                if (scale < 2) {
+                    const oldScale = scale;
+                    scale = Math.min(maxScale, scale * 2);
+                    panX = clickX - (clickX - panX) * (scale / oldScale);
+                    panY = clickY - (clickY - panY) * (scale / oldScale);
+                } else {
+                    fitToView();
+                }
+                updateTransform();
+                updateZoomLevel();
+                
+                lastClickTime = 0;
+                return;
+            }
+            
+            lastClickTime = currentTime;
+            lastClickX = e.clientX;
+            lastClickY = e.clientY;
+            
+            if (currentSite) {
+                closeDetail();
+            }
+            
+            isDragging = true;
+            startX = e.clientX - panX;
+            startY = e.clientY - panY;
+            lastX = e.clientX;
+            lastY = e.clientY;
+            lastTime = Date.now();
+            velocityX = 0;
+            velocityY = 0;
+            document.getElementById('mapViewport').style.cursor = 'grabbing';
+            cancelAnimation();
+        }
+
+        function handleMouseMove(e) {
+            if (!isDragging) return;
+            const currentTime = Date.now();
+            const dt = currentTime - lastTime;
+            if (dt > 0) {
+                velocityX = (e.clientX - lastX) / dt * 16;
+                velocityY = (e.clientY - lastY) / dt * 16;
+            }
+            lastX = e.clientX;
+            lastY = e.clientY;
+            lastTime = currentTime;
+            panX = e.clientX - startX;
+            panY = e.clientY - startY;
+            updateTransform();
+        }
+
+        function handleMouseUp() {
+            if (!isDragging) return;
+            isDragging = false;
+            document.getElementById('mapViewport').style.cursor = 'grab';
+            if (Math.abs(velocityX) > 5 || Math.abs(velocityY) > 5) {
+                startInertia();
+            }
+        }
+
+        let pinchStartDistance = 0;
+        let pinchStartScale = 1;
+
+        function getTouchDistance(touches) {
+            if (touches.length < 2) return 0;
+            const dx = touches[0].clientX - touches[1].clientX;
+            const dy = touches[0].clientY - touches[1].clientY;
+            return Math.sqrt(dx * dx + dy * dy);
+        }
+
+        function handleTouchStart(e) {
+            const isMarker = e.target.closest('.pin-marker') || e.target.closest('.cluster-marker');
+            
+            if (e.touches.length === 2) {
+                e.preventDefault();
+                pinchStartDistance = getTouchDistance(e.touches);
+                pinchStartScale = scale;
+                isDragging = false;
+                return;
+            }
+            
+            if (e.touches.length === 1 && !isMarker) {
+                if (currentSite) {
+                    closeDetail();
+                }
+                
+                const touch = e.touches[0];
+                
+                isDragging = true;
+                startX = touch.clientX - panX;
+                startY = touch.clientY - panY;
+                lastX = touch.clientX;
+                lastY = touch.clientY;
+                lastTime = Date.now();
+                velocityX = 0;
+                velocityY = 0;
+                cancelAnimation();
+            }
+        }
+
+        function handleTouchMove(e) {
+            if (e.touches.length === 2) {
+                e.preventDefault();
+                const currentDistance = getTouchDistance(e.touches);
+                if (pinchStartDistance > 0) {
+                    const pinchScale = currentDistance / pinchStartDistance;
+                    const viewport = document.getElementById('mapViewport');
+                    const rect = viewport.getBoundingClientRect();
+                    const centerX = (e.touches[0].clientX + e.touches[1].clientX) / 2 - rect.left;
+                    const centerY = (e.touches[0].clientY + e.touches[1].clientY) / 2 - rect.top;
+                    
+                    const newScale = Math.min(maxScale, Math.max(minScale, pinchStartScale * pinchScale));
+                    if (newScale !== scale) {
+                        const oldScale = scale;
+                        scale = newScale;
+                        panX = centerX - (centerX - panX) * (scale / oldScale);
+                        panY = centerY - (centerY - panY) * (scale / oldScale);
+                        updateTransform();
+                        updateZoomLevel();
+                    }
+                }
+                return;
+            }
+            
+            if (!isDragging || e.touches.length !== 1) return;
+            
+            const touch = e.touches[0];
+            const currentTime = Date.now();
+            const dt = currentTime - lastTime;
+            if (dt > 0) {
+                velocityX = (touch.clientX - lastX) / dt * 16;
+                velocityY = (touch.clientY - lastY) / dt * 16;
+            }
+            lastX = touch.clientX;
+            lastY = touch.clientY;
+            lastTime = currentTime;
+            panX = touch.clientX - startX;
+            panY = touch.clientY - startY;
+            updateTransform();
+        }
+
+        function handleTouchEnd(e) {
+            if (e.touches.length === 2) {
+                pinchStartDistance = 0;
+                return;
+            }
+            
+            isDragging = false;
+            if (Math.abs(velocityX) > 5 || Math.abs(velocityY) > 5) {
+                startInertia();
+            }
+        }
+
+        function cancelAnimation() {
+            if (rafId) {
+                cancelAnimationFrame(rafId);
+                rafId = null;
+            }
+            isAnimating = false;
+        }
+
+        function scheduleRenderMarkers() {
+            requestAnimationFrame(() => {
+                renderMarkers(filteredData);
+            });
+        }
+
+        function startInertia() {
+            isAnimating = true;
+            const friction = 0.92;
+            const minVelocity = 0.05;
+            const startTime = performance.now();
+            const duration = Math.min(1000, Math.max(300, 
+                Math.sqrt(velocityX * velocityX + velocityY * velocityY) * 20
+            ));
+
+            function animate(currentTime) {
+                if (!isAnimating) return;
+
+                const elapsed = currentTime - startTime;
+                const progress = Math.min(elapsed / duration, 1);
+                const easeOut = 1 - Math.pow(1 - progress, 3);
+
+                velocityX *= friction;
+                velocityY *= friction;
+
+                if (Math.abs(velocityX) < minVelocity && Math.abs(velocityY) < minVelocity) {
+                    cancelAnimation();
+                    return;
+                }
+
+                panX += velocityX * easeOut;
+                panY += velocityY * easeOut;
+                updateTransform();
+
+                if (progress < 1) {
+                    rafId = requestAnimationFrame(animate);
+                } else {
+                    cancelAnimation();
+                }
+            }
+
+            rafId = requestAnimationFrame(animate);
+        }
+
+        function updateTransform() {
+            const transform = document.getElementById('mapTransform');
+            transform.style.transform = `translate3d(${panX}px, ${panY}px, 0) scale(${scale})`;
+            scheduleRenderMarkers();
+        }
+
+        function updateZoomLevel() {
+            document.getElementById('zoomLevel').textContent = `缩放: ${Math.round(scale * 100)}%`;
+        }
+
+        function handleZoomIn() {
+            const viewport = document.getElementById('mapViewport');
+            const rect = viewport.getBoundingClientRect();
+            const centerX = rect.width / 2;
+            const centerY = rect.height / 2;
+            const oldScale = scale;
+            scale = Math.min(maxScale, scale * 1.3);
+            panX = centerX - (centerX - panX) * (scale / oldScale);
+            panY = centerY - (centerY - panY) * (scale / oldScale);
+            updateTransform();
+            updateZoomLevel();
+        }
+
+        function handleZoomOut() {
+            const viewport = document.getElementById('mapViewport');
+            const rect = viewport.getBoundingClientRect();
+            const centerX = rect.width / 2;
+            const centerY = rect.height / 2;
+            const oldScale = scale;
+            scale = Math.max(minScale, scale / 1.3);
+            panX = centerX - (centerX - panX) * (scale / oldScale);
+            panY = centerY - (centerY - panY) * (scale / oldScale);
+            updateTransform();
+            updateZoomLevel();
+        }
+
+        function handleResetView() {
+            selectedRegions = [];
+            selectedTypes = [];
+            searchTerm = '';
+            document.getElementById('mobileSearchInput').value = '';
+            filteredData = [...CAMPING_DATA];
+            updateFilterBadge();
+            renderCarousel(filteredData);
+            renderMarkers(filteredData);
+            fitToView();
+            updateZoomLevel();
+        }
+
+        function handleSearchFocus() {
+            const input = document.getElementById('mobileSearchInput');
+            if (input.value.trim()) {
+                const suggestions = getSuggestions(input.value);
+                if (suggestions.length > 0) {
+                    showSuggestionDropdown(suggestions);
+                }
+            }
+        }
+
+        function handleSearchInput(value) {
+            searchTerm = value;
+            if (value.trim()) {
+                const suggestions = getSuggestions(value);
+                if (suggestions.length > 0) {
+                    showSuggestionDropdown(suggestions);
+                } else {
+                    hideSuggestionDropdown();
+                }
+            } else {
+                hideSuggestionDropdown();
+            }
+        }
+
+        function handleSearchSubmit() {
+            const input = document.getElementById('mobileSearchInput');
+            const value = input.value.trim();
+            
+            if (value) {
+                const suggestions = getSuggestions(value);
+                if (suggestions.length > 0) {
+                    selectSuggestion(suggestions[0].id);
+                } else {
+                    applyFilters();
+                }
+            }
+            
+            hideSuggestionDropdown();
+            input.blur();
+        }
+
+        function getSuggestions(keyword) {
+            if (!keyword || keyword.length < 1) return [];
+            
+            const lowerKeyword = keyword.toLowerCase();
+            return CAMPING_DATA
+                .filter(camp => 
+                    camp.name.toLowerCase().includes(lowerKeyword) ||
+                    (camp.address && camp.address.toLowerCase().includes(lowerKeyword)) ||
+                    (camp.type && camp.type.toLowerCase().includes(lowerKeyword))
+                )
+                .slice(0, 6);
+        }
+
+        function showSuggestionDropdown(suggestions) {
+            const dropdown = document.getElementById('searchDropdown');
+            dropdown.innerHTML = suggestions.map(camp => `
+                <div class="suggestion-item" onclick="selectSuggestion(${camp.id})">
+                    <div class="suggestion-icon">🏕️</div>
+                    <div class="suggestion-content">
+                        <div class="suggestion-name">${highlightKeyword(camp.name)}</div>
+                        <div class="suggestion-address">${highlightKeyword(camp.address || '')}</div>
+                    </div>
+                    <div class="suggestion-type">${camp.type || ''}</div>
+                </div>
+            `).join('');
+            dropdown.classList.add('show');
+        }
+
+        function hideSuggestionDropdown() {
+            const dropdown = document.getElementById('searchDropdown');
+            dropdown.classList.remove('show');
+        }
+
+        function highlightKeyword(text) {
+            if (!searchTerm) return text;
+            const regex = new RegExp(`(${escapeRegExp(searchTerm)})`, 'gi');
+            return text.replace(regex, '<mark>$1</mark>');
+        }
+
+        function escapeRegExp(string) {
+            return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        }
+
+        function selectSuggestion(campId) {
+            const camp = CAMPING_DATA.find(c => c.id === campId);
+            if (!camp) return;
+            
+            hideSuggestionDropdown();
+            document.getElementById('mobileSearchInput').value = '';
+            searchTerm = '';
+            
+            scrollToCamp(campId);
+            panToCamp(camp);
+            showDetail(campId);
+        }
+
+        function toggleFilterPanel() {
+            const overlay = document.getElementById('filterOverlay');
+            overlay.classList.toggle('active');
+            document.body.style.overflow = overlay.classList.contains('active') ? 'hidden' : '';
+        }
+
+        function closeFilterPanel(event) {
+            if (event && event.target !== event.currentTarget) return;
+            const overlay = document.getElementById('filterOverlay');
+            overlay.classList.remove('active');
+            document.body.style.overflow = '';
+        }
+
+        function toggleRegionFilter(region) {
+            const index = selectedRegions.indexOf(region);
+            if (index > -1) {
+                selectedRegions.splice(index, 1);
+            } else {
+                selectedRegions.push(region);
+            }
+            updateFilterChips('regionChips', selectedRegions);
+            updateFilterBadge();
+        }
+
+        function toggleTypeFilter(type) {
+            const index = selectedTypes.indexOf(type);
+            if (index > -1) {
+                selectedTypes.splice(index, 1);
+            } else {
+                selectedTypes.push(type);
+            }
+            updateFilterChips('typeChips', selectedTypes);
+            updateFilterBadge();
+        }
+
+        function updateFilterChips(containerId, selected) {
+            const container = document.getElementById(containerId);
+            const chips = container.querySelectorAll('.filter-chip');
+            chips.forEach(chip => {
+                const text = chip.textContent.trim();
+                if (selected.includes(text)) {
+                    chip.classList.add('active');
+                } else {
+                    chip.classList.remove('active');
+                }
+            });
+        }
+
+        function updateFilterBadge() {
+            const badge = document.getElementById('filterBadge');
+            const count = selectedRegions.length + selectedTypes.length;
+            if (count > 0) {
+                badge.textContent = count;
+                badge.style.display = 'flex';
+            } else {
+                badge.style.display = 'none';
+            }
+        }
+
+        function resetFilters() {
+            selectedRegions = [];
+            selectedTypes = [];
+            updateFilterChips('regionChips', []);
+            updateFilterChips('typeChips', []);
+            updateFilterBadge();
+        }
+
+        function applyFiltersAndClose() {
+            applyFilters();
+            closeFilterPanel();
+        }
+
+        function applyFilters() {
+            let result = [...CAMPING_DATA];
+            
+            if (selectedRegions.length > 0) {
+                result = result.filter(site => 
+                    site.folder && selectedRegions.some(r => site.folder.includes(r))
+                );
+            }
+            
+            if (selectedTypes.length > 0) {
+                result = result.filter(site => 
+                    site.type && selectedTypes.includes(site.type)
+                );
+            }
+            
+            if (searchTerm) {
+                const term = searchTerm.toLowerCase();
+                result = result.filter(site => 
+                    site.name.toLowerCase().includes(term) ||
+                    (site.type && site.type.toLowerCase().includes(term)) ||
+                    (site.address && site.address.toLowerCase().includes(term))
+                );
+            }
+            
+            filteredData = result;
+            renderCarousel(filteredData);
+            renderMarkers(filteredData);
+            
+            if (filteredData.length > 0) {
+                currentCarouselIndex = 0;
+                updateCarouselActive(0);
+            }
+        }
+
+        function renderCarousel(data) {
+            const track = document.getElementById('carouselTrack');
+            const indicators = document.getElementById('carouselIndicators');
+            
+            if (data.length === 0) {
+                track.innerHTML = `
+                    <div class="empty-carousel">
+                        <div class="icon">🔍</div>
+                        <div class="text">未找到匹配的营地</div>
+                    </div>
+                `;
+                indicators.innerHTML = '';
+                return;
+            }
+
+            track.innerHTML = data.map((site, index) => `
+                <div class="camp-card ${index === currentCarouselIndex ? 'active' : ''}" 
+                     data-id="${site.id}" 
+                     data-index="${index}"
+                     onclick="onCampCardClick(${site.id}, ${index})">
+                    <div class="camp-card-image">
+                        <span class="card-number">${site.id}</span>
+                    </div>
+                    <div class="camp-card-content">
+                        <div class="camp-card-header">
+                            <div class="camp-card-name">${site.name}</div>
+                            <span class="camp-card-type">${site.type || '营地'}</span>
+                        </div>
+                        <div class="camp-card-footer">
+                            <div class="camp-card-address">📍 ${site.address || ''}</div>
+                            <div class="camp-card-price">${site.price || ''}</div>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+
+            const maxIndicators = Math.min(data.length, 8);
+            indicators.innerHTML = Array(maxIndicators).fill(0).map((_, i) => {
+                const actualIndex = data.length <= 8 ? i : Math.round(i * (data.length - 1) / (maxIndicators - 1));
+                return `<div class="indicator ${actualIndex === currentCarouselIndex ? 'active' : ''}" data-index="${actualIndex}"></div>`;
+            }).join('');
+
+            setupCarouselScroll();
+        }
+
+        function setupCarouselScroll() {
+            const track = document.getElementById('carouselTrack');
+            let scrollTimeout;
+
+            track.addEventListener('scroll', () => {
+                clearTimeout(scrollTimeout);
+                scrollTimeout = setTimeout(() => {
+                    const cardWidth = track.children[0].offsetWidth + 12;
+                    const scrollLeft = track.scrollLeft;
+                    const index = Math.round(scrollLeft / cardWidth);
+                    
+                    if (index !== currentCarouselIndex && filteredData[index]) {
+                        currentCarouselIndex = index;
+                        updateCarouselActive(index);
+                        panToCamp(filteredData[index]);
+                    }
+                }, 100);
+            });
+        }
+
+        function updateCarouselActive(index) {
+            const cards = document.querySelectorAll('.camp-card');
+            const indicators = document.querySelectorAll('.indicator');
+            
+            cards.forEach((card, i) => {
+                if (i === index) {
+                    card.classList.add('active');
+                } else {
+                    card.classList.remove('active');
+                }
+            });
+
+            const maxIndicators = indicators.length;
+            const actualIndex = filteredData.length <= maxIndicators 
+                ? index 
+                : Math.round(index * (filteredData.length - 1) / (maxIndicators - 1));
+            
+            indicators.forEach((ind, i) => {
+                const indActualIndex = filteredData.length <= maxIndicators 
+                    ? i 
+                    : Math.round(i * (filteredData.length - 1) / (maxIndicators - 1));
+                if (indActualIndex === index) {
+                    ind.classList.add('active');
+                } else {
+                    ind.classList.remove('active');
+                }
+            });
+
+            const track = document.getElementById('carouselTrack');
+            if (track.children[index]) {
+                const cardWidth = track.children[0].offsetWidth + 12;
+                track.scrollTo({
+                    left: index * cardWidth - track.offsetWidth / 2 + cardWidth / 2,
+                    behavior: 'smooth'
+                });
+            }
+        }
+
+        function scrollToCamp(campId) {
+            const index = filteredData.findIndex(c => c.id === campId);
+            if (index !== -1) {
+                currentCarouselIndex = index;
+                updateCarouselActive(index);
+                renderCarousel(filteredData);
+                setTimeout(() => {
+                    updateCarouselActive(index);
+                }, 50);
+            }
+        }
+
+        function scrollToCurrentCamp() {
+            if (filteredData[currentCarouselIndex]) {
+                panToCamp(filteredData[currentCarouselIndex]);
+                showDetail(filteredData[currentCarouselIndex].id);
+            }
+        }
+
+        function onCampCardClick(campId, index) {
+            currentCarouselIndex = index;
+            updateCarouselActive(index);
+            if (filteredData[index]) {
+                panToCamp(filteredData[index]);
+                showDetail(campId);
+            }
+        }
+
+        function panToCamp(camp) {
+            const viewport = document.getElementById('mapViewport');
+            const rect = viewport.getBoundingClientRect();
+            const centerX = rect.width / 2;
+            const centerY = rect.height / 2;
+            scale = 1;
+            panX = centerX - camp.x * scale;
+            panY = centerY - camp.y * scale;
+            updateTransform();
+        }
+
+        function renderMarkers(sites) {
+            const markersLayer = document.getElementById('markersLayer');
+            markersLayer.querySelectorAll('.pin-marker, .cluster-marker').forEach(el => el.remove());
+
+            const clusters = new Map();
+            const clusterDistance = isMobile ? 50 : 40;
+
+            sites.forEach(site => {
+                if (site.x === null || site.y === null) return;
+                const x = panX + site.x * scale;
+                const y = panY + site.y * scale;
+
+                let clustered = false;
+                for (const [key, cluster] of clusters) {
+                    const [cx, cy] = key.split(',').map(Number);
+                    const dist = Math.sqrt((x - cx) ** 2 + (y - cy) ** 2);
+                    if (dist < clusterDistance) {
+                        cluster.sites.push(site);
+                        cluster.x = (cluster.x * (cluster.sites.length - 1) + x) / cluster.sites.length;
+                        cluster.y = (cluster.y * (cluster.sites.length - 1) + y) / cluster.sites.length;
+                        clustered = true;
+                        break;
+                    }
+                }
+
+                if (!clustered) {
+                    clusters.set(`${x},${y}`, { sites: [site], x, y });
+                }
+            });
+
+            clusters.forEach((cluster, key) => {
+                if (cluster.sites.length === 1) {
+                    const site = cluster.sites[0];
+                    const marker = document.createElement('div');
+                    marker.className = 'pin-marker' + (currentSite && currentSite.id === site.id ? ' active' : '');
+                    marker.setAttribute('data-id', site.id);
+                    marker.style.transform = `translate3d(${cluster.x - 12}px, ${cluster.y - 24}px, 0)`;
+                    marker.innerHTML = `
+                        <div class="pin-number">
+                            <span>${site.id}</span>
+                        </div>
+                    `;
+                    marker.onclick = () => showDetail(site.id);
+                    markersLayer.appendChild(marker);
+                } else {
+                    const size = 24 + Math.min(cluster.sites.length * 2, 12);
+                    const marker = document.createElement('div');
+                    marker.className = 'cluster-marker';
+                    marker.style.transform = `translate3d(${cluster.x - size/2}px, ${cluster.y - size/2}px, 0)`;
+                    marker.innerHTML = `
+                        <div class="cluster-circle" style="width: ${size}px; height: ${size}px;">
+                            <span>${cluster.sites.length}</span>
+                        </div>
+                    `;
+                    marker.onclick = () => handleClusterClick(cluster.sites.map(s => s.id).join(','));
+                    markersLayer.appendChild(marker);
+                }
+            });
+
+            renderRegions();
+        }
+
+        function renderRegions() {
+            const markersLayer = document.getElementById('markersLayer');
+            markersLayer.querySelectorAll('.region-marker').forEach(el => el.remove());
+
+            Object.entries(REGION_CONFIG).forEach(([name, config]) => {
+                if (config.x === null || config.y === null) return;
+                const x = panX + config.x * scale;
+                const y = panY + config.y * scale;
+
+                const marker = document.createElement('div');
+                marker.className = 'region-marker' + (currentRegion === name ? ' active' : '');
+                marker.style.transform = `translate3d(${x - 5}px, ${y - 24}px, 0)`;
+                marker.innerHTML = `
+                    <div class="marker-dot"></div>
+                    <div class="marker-label">${name}</div>
+                `;
+                marker.onclick = () => filterByRegion(name);
+                markersLayer.appendChild(marker);
+            });
+        }
+
+        function filterByRegion(regionName) {
+            currentRegion = regionName;
+            selectedRegions = [regionName];
+            selectedTypes = [];
+            updateFilterChips('regionChips', selectedRegions);
+            updateFilterChips('typeChips', selectedTypes);
+            updateFilterBadge();
+            applyFilters();
+
+            const viewport = document.getElementById('mapViewport');
+            const rect = viewport.getBoundingClientRect();
+            const centerX = rect.width / 2;
+            const centerY = rect.height / 2;
+
+            const config = REGION_CONFIG[regionName];
+            if (config) {
+                scale = config.scale || 2;
+                panX = centerX - config.x * scale;
+                panY = centerY - config.y * scale;
+                updateTransform();
+            }
+        }
+
+        function handleClusterClick(ids) {
+            const idArray = ids.split(',').map(id => parseInt(id));
+            if (idArray.length === 1) {
+                showDetail(idArray[0]);
+                return;
+            }
+            const site = CAMPING_DATA.find(s => s.id === idArray[0]);
+            if (!site) return;
+            const factor = 2.5;
+            const newScale = Math.min(maxScale, scale * factor);
+            const viewport = document.getElementById('mapViewport');
+            const rect = viewport.getBoundingClientRect();
+            const centerX = rect.width / 2;
+            const centerY = rect.height / 2;
+            scale = newScale;
+            panX = centerX - site.x * scale;
+            panY = centerY - site.y * scale;
+            updateTransform();
+            updateZoomLevel();
+        }
+
+        function setupEventListeners() {
+            document.addEventListener('click', (e) => {
+                if (!e.target.closest('.search-input-wrapper')) {
+                    hideSuggestionDropdown();
+                }
+            });
+
+            window.addEventListener('resize', handleResize);
+            handleResize();
+        }
+
+        function handleResize() {
+            isMobile = window.innerWidth <= 768;
+            fitToView();
+            renderMarkers(filteredData);
+        }
+
+        function showDetail(id) {
+            const site = CAMPING_DATA.find(s => s.id === id);
+            if (!site) return;
+            
+            currentSite = site;
+
+            const viewport = document.getElementById('mapViewport');
+            const rect = viewport.getBoundingClientRect();
+            const centerX = rect.width / 2;
+            const centerY = rect.height / 2;
+            
+            scale = 2;
+            panX = centerX - site.x * scale;
+            panY = centerY - site.y * scale;
+            
+            updateTransform();
+            updateZoomLevel();
+            
+            setTimeout(() => {
+                const detailPanel = document.getElementById('detailPanel');
+                const detailCard = detailPanel.querySelector('.detail-card');
+                
+                if (isMobile) {
+                    detailPanel.style.height = '55vh';
+                } else {
+                    const markerX = panX + site.x * scale;
+                    const markerY = panY + site.y * scale;
+                    
+                    const cardWidth = 340;
+                    const cardHeight = 400;
+                    const gap = 16;
+                    
+                    let cardLeft = markerX + gap;
+                    let cardTop = markerY - cardHeight / 2;
+                    let position = 'right';
+                    
+                    if (cardLeft + cardWidth > rect.width - 16) {
+                        cardLeft = markerX - cardWidth - gap;
+                        position = 'left';
+                    }
+                    
+                    if (cardTop < 16) {
+                        cardTop = 16;
+                    } else if (cardTop + cardHeight > rect.height - 16) {
+                        cardTop = rect.height - cardHeight - 16;
+                    }
+                    
+                    detailCard.style.left = cardLeft + 'px';
+                    detailCard.style.top = cardTop + 'px';
+                    detailCard.style.transform = 'translateX(0)';
+                    detailCard.className = 'detail-card';
+                }
+
+                document.querySelectorAll('.pin-marker').forEach(el => el.classList.remove('active'));
+                document.querySelector(`.pin-marker[data-id="${id}"]`)?.classList.add('active');
+
+                document.getElementById('detailId').textContent = site.id;
+                document.getElementById('detailTitle').textContent = site.name;
+                document.getElementById('detailType').textContent = site.type || '营地';
+
+                const addressRow = document.getElementById('detailAddressRow');
+                if (site.address) {
+                    addressRow.style.display = 'flex';
+                    document.getElementById('detailAddress').textContent = site.address;
+                } else {
+                    addressRow.style.display = 'none';
+                }
+
+                const priceRow = document.getElementById('detailPriceRow');
+                if (site.price) {
+                    priceRow.style.display = 'flex';
+                    document.getElementById('detailPrice').textContent = site.price;
+                } else {
+                    priceRow.style.display = 'none';
+                }
+
+                const tagsSection = document.getElementById('detailTagsSection');
+                const tagsContainer = document.getElementById('detailTags');
+                const activities = extractActivities(site.description);
+                if (activities.length > 0) {
+                    tagsSection.style.display = 'block';
+                    tagsContainer.innerHTML = activities.map(a => `<span class="detail-tag">${a}</span>`).join('');
+                } else {
+                    tagsSection.style.display = 'none';
+                }
+
+                const descSection = document.getElementById('detailDescSection');
+                const descContainer = document.getElementById('detailDesc');
+                const tips = extractTips(site.description);
+                if (tips) {
+                    descSection.style.display = 'block';
+                    descContainer.textContent = tips;
+                } else {
+                    descSection.style.display = 'none';
+                }
+
+                detailPanel.classList.add('active');
+            }, 100);
+        }
+
+        function extractActivities(desc) {
+            if (!desc) return [];
+            const match = desc.match(/活动：([^|]+)/);
+            if (match) {
+                return match[1].split(',').map(s => s.trim()).filter(s => s);
+            }
+            return [];
+        }
+
+        function extractTips(desc) {
+            if (!desc) return '';
+            const match = desc.match(/提示：([^|]+)/);
+            return match ? match[1].trim() : '';
+        }
+
+        function closeDetail() {
+            const detailPanel = document.getElementById('detailPanel');
+            detailPanel.classList.remove('active');
+            document.querySelectorAll('.pin-marker').forEach(el => el.classList.remove('active'));
+            currentSite = null;
+            currentRegion = null;
+        }
+
+        function getAvailableMaps() {
+            const maps = [{
+                id: 'baidu',
+                name: '百度地图',
+                icon: '🧭',
+                desc: '查看营地详情和位置',
+                coord: 'bd09',
+                priority: 1
+            }];
+            return maps;
+        }
+
+        function openMapSelector() {
+            if (!currentSite) return;
+
+            const maps = getAvailableMaps();
+            const mapList = document.getElementById('mapList');
+            const mapSelectorTitle = document.getElementById('mapSelectorTitle');
+
+            mapSelectorTitle.textContent = currentSite.name;
+
+            mapList.innerHTML = maps.map((map, index) => `
+                <div class="map-item ${index === 0 ? 'recommended' : ''}" onclick="navigateWithMap('${map.id}')">
+                    <div class="map-icon">${map.icon}</div>
+                    <div class="map-info">
+                        <div class="map-name">${map.name}</div>
+                        <div class="map-desc">${map.desc}</div>
+                    </div>
+                    ${index === 0 ? '<span class="map-badge">打开</span>' : ''}
+                    <div class="map-arrow">›</div>
+                </div>
+            `).join('');
+
+            const overlay = document.getElementById('mapSelectorOverlay');
+            overlay.classList.add('active');
+            document.body.style.overflow = 'hidden';
+        }
+
+        function closeMapSelector(event) {
+            if (event && event.target !== event.currentTarget) return;
+            const overlay = document.getElementById('mapSelectorOverlay');
+            overlay.classList.remove('active');
+            document.body.style.overflow = '';
+        }
+
+        function navigateWithMap(mapType) {
+            if (!currentSite) return;
+
+            closeMapSelector();
+
+            if (mapType === 'baidu') {
+                const encodedName = encodeURIComponent(currentSite.name);
+                const baiduLon = currentSite.lon;
+                const baiduLat = currentSite.lat;
+                const baiduUid = currentSite.baidu_uid;
+
+                let baiduUrl;
+
+                if (baiduUid) {
+                    baiduUrl = `https://ditu.baidu.com/poi/${encodedName}@${baiduLon},${baiduLat},19z?uid=${baiduUid}&ugc_type=3&ugc_ver=1&device_ratio=2&compat=1&querytype=detailConInfo&da_src=shareurl`;
+                } else {
+                    baiduUrl = `https://ditu.baidu.com/poi/${encodedName}@${baiduLon},${baiduLat},19z`;
+                }
+
+                window.location.href = baiduUrl;
+            }
+        }
+
+        function getCurrentLocation() {
+            if (!navigator.geolocation) {
+                alert('您的浏览器不支持地理定位功能');
+                return;
+            }
+
+            navigator.geolocation.getCurrentPosition(
+                (position) => {
+                    const lat = position.coords.latitude;
+                    const lon = position.coords.longitude;
+                    
+                    const viewport = document.getElementById('mapViewport');
+                    const rect = viewport.getBoundingClientRect();
+                    
+                    const centerX = rect.width / 2;
+                    const centerY = rect.height / 2;
+                    
+                    scale = 2;
+                    panX = centerX;
+                    panY = centerY;
+                    
+                    updateTransform();
+                    updateZoomLevel();
+                },
+                (error) => {
+                    let errorMsg = '无法获取位置：';
+                    switch(error.code) {
+                        case error.PERMISSION_DENIED:
+                            errorMsg += '您拒绝了位置权限请求。请在浏览器设置中允许使用位置信息。';
+                            break;
+                        case error.POSITION_UNAVAILABLE:
+                            errorMsg += '无法获取位置信息，请检查网络连接。';
+                            break;
+                        case error.TIMEOUT:
+                            errorMsg += '获取位置超时，请重试。';
+                            break;
+                        case 2:
+                            errorMsg += '仅支持HTTPS安全源。请使用https访问本页面以启用定位功能。';
+                            break;
+                        default:
+                            errorMsg += error.message;
+                    }
+                    alert(errorMsg);
+                }
+            );
+        }
+
+        loadData();
+    </script>
+</body>
+</html>
